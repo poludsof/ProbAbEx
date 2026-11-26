@@ -31,39 +31,36 @@ using OneHotArrays # to replace Flux.onehot
 
 const to = TimerOutput()
 
-struct Subset_minimal{NN, I, O, ID}
-    nn::NN
-    input::I
-    output::O
-    dims::ID
-end
-
-Subset_minimal(nn, input, output) = Subset_minimal(nn, input, output, length(input))
-Subset_minimal(nn, input) = Subset_minimal(nn, input, nn(input))
-
+# ---- core: contracts between search and score layers (no NN, no data)
 include("core/interface.jl")
+
+# ---- search layer: only sees ExplanationProblem + heuristic
 include("search/forward.jl")
 include("search/backward.jl")
 
 export AbstractCriterion, ExplanationProblem, AbstractHeuristic, Blind, AbstractSearch,
        ForwardSearch, BackwardSearch, SearchResult, search, criterion_value, nfeatures
 
-include("mnist_training.jl")
-include("criterium.jl")
+# ---- data
+include("data/mnist.jl")
 
-include("dataset_prep.jl")
-include("forward_search.jl")
-include("backward_search.jl")
-include("utilities.jl")
-include("heuristics_criteria.jl")
-
+# ---- models: conditional distributions p(x | x_S) with condition / sample_all
 export UniformDistribution
 export BernoulliMixture
-# export BatchHeuristic
-include("samplers/uniform_sampler.jl")
-include("samplers/mixture_sampler.jl")
-include("samplers/VAEAC_training.jl")
-include("samplers/VAEAC_sampler.jl")
+include("models/uniform.jl")
+include("models/bernoulli_mixture.jl")
+include("models/vaeac.jl")
+include("models/vaeac_sampler.jl")
 
+# ---- adapters: the only files that know the classifier is a Lux network
+include("adapters/mnist_cnn.jl")
+include("adapters/vaeac_fused.jl")
+
+# ---- old API (Subset_minimal + closures), kept until the scripts are migrated
+include("old_api/subset_minimal.jl")
+include("old_api/criterium.jl")
+include("old_api/forward_search.jl")
+include("old_api/backward_search.jl")
+include("old_api/heuristics_criteria.jl")
 
 end
