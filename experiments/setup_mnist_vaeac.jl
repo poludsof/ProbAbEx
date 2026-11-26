@@ -3,7 +3,7 @@
 #   srun -p gpufast --gres=gpu:1 --mem=16000 --pty bash -i
 import ProbAbEx as PAE
 using ProbAbEx: ExplanationProblem, ForwardSearch, BackwardSearch, Lookahead, search
-using MLDatasets, Random, Reactant, TimerOutputs
+using Lux, MLDatasets, Random, Reactant, TimerOutputs   # Lux provides reactant_device
 
 const MODELS = joinpath(@__DIR__, "..", "models")
 
