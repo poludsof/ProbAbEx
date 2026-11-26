@@ -21,7 +21,7 @@ include("patches/patches.jl")
 export AbstractCriterion, ExplanationProblem, AbstractHeuristic, Blind, AbstractSearch,
        ForwardSearch, BackwardSearch, SearchResult, search, criterion_value, nfeatures,
        Lookahead, Patches, grid_patches, PatchedCriterion, on_patches, lift,
-       AbstractSDP, SampledSDP, SampledEP, FusedVAEACSDP, LuxClassifier, load_classifier
+       AbstractSDP, SampledSDP, SampledEP, predicted_label, FusedVAEACSDP, LuxClassifier, load_classifier
 
 # ---- data
 include("data/mnist.jl")

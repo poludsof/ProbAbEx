@@ -110,6 +110,22 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
         end
     end
 
+    @testset "in-search R and re-estimation with verify" begin
+        c = ToyCriterion(20)
+        p = ExplanationProblem(c, 0.1)
+        r = search(ForwardSearch(heuristic = ToyHeuristic(c)), p)
+        @test r.R == 1 - c.acc(r.mask)
+        @test isnan(r.final_R) && ismissing(r.final_valid)
+
+        v = ToyCriterion(20; seed = 2)
+        rv = search(ForwardSearch(heuristic = ToyHeuristic(c)), p; verify = v)
+        @test rv.mask == r.mask && rv.R == r.R
+        @test rv.final_R == 1 - v.acc(r.mask) && rv.final_valid == (rv.final_R ≤ 0.1)
+
+        b = search(BackwardSearch(), p; init = r.mask, verify = v)
+        @test b.R == 1 - c.acc(b.mask) && b.final_R == 1 - v.acc(b.mask)
+    end
+
     @testset "invalid start and time limit" begin
         p = ExplanationProblem(ToyCriterion(10), 0.1)
         @test !search(BackwardSearch(), p; init = PAE.empty_mask(10)).valid

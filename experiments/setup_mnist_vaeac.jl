@@ -1,6 +1,6 @@
-# Shared setup for the MNIST experiments: the CNN, the VAEAC sampler and the fused SDP kernel
-# on the GPU. Included by search_mnist.jl and run_experiments.jl. Run on a GPU node:
-#   srun -p gpufast --gres=gpu:1 --mem=16000 --pty bash -i
+# Shared setup for the MNIST experiments: the CNN, the VAEAC sampler and the fused SDP kernels
+# on the GPU. Included by search_mnist.jl and run_experiments.jl. Run on an A100 node
+# (see scripts/gpu_env.sh).
 import ProbAbEx as PAE
 using ProbAbEx: ExplanationProblem, ForwardSearch, BackwardSearch, Lookahead, search
 using Lux, MLDatasets, Random, Reactant, TimerOutputs   # Lux provides reactant_device
@@ -11,20 +11,43 @@ Reactant.set_default_backend("gpu")
 dev = reactant_device(; force = true)
 
 cls = PAE.load_classifier(joinpath(MODELS, "mnist_conv_model.jls"), dev)
+cls_cpu = PAE.load_classifier(joinpath(MODELS, "mnist_conv_model.jls"))
 sampler = PAE.load_vaeac_sampler(joinpath(MODELS, "small_new_vaeac.jls"), dev)
 
-# number of samples per SDP estimate, evaluated in batches of BATCH_SIZE (override with the
-# environment variables PAE_N_SAMPLES / PAE_BATCH_SIZE, e.g. for quick runs);
-# the kernel does not depend on the image, so it is compiled once and shared
+# Samples per SDP estimate during the search, evaluated in batches of BATCH_SIZE, and for
+# the final re-estimate of the result (environment variables PAE_N_SAMPLES /
+# PAE_BATCH_SIZE / PAE_VERIFY_SAMPLES). The kernels do not depend on the image, so they
+# are compiled once and shared.
 const N_SAMPLES = parse(Int, get(ENV, "PAE_N_SAMPLES", "10000"))
 const BATCH_SIZE = parse(Int, get(ENV, "PAE_BATCH_SIZE", string(min(1000, N_SAMPLES))))
+const VERIFY_SAMPLES = parse(Int, get(ENV, "PAE_VERIFY_SAMPLES", "10000"))
 kernel = PAE.build_compiled_accuracy_looped(sampler, cls.model, cls.ps, cls.st, dev, N_SAMPLES, BATCH_SIZE)
+verify_kernel = PAE.build_compiled_accuracy_looped(sampler, cls.model, cls.ps, cls.st, dev,
+                                                   VERIFY_SAMPLES, min(1000, VERIFY_SAMPLES))
 
 # MNIST binarized to {0,1}; labels 1..10
 X_train, y_train = let (X, y) = MNIST(split = :train)[:]
     Float32.(PAE.preprocess_binary(X)), y .+ 1
 end
 
-# keyword arguments: seed, fixed_seed (see FusedVAEACSDP)
-sdp_criterion(image_idx; kwargs...) =
-    PAE.FusedVAEACSDP(kernel, sampler, cls, X_train[:, image_idx], y_train[image_idx]; kwargs...)
+# An explanation is about the network's own decision: y is the CNN's prediction on the
+# image, not the dataset label.
+predicted(image_idx) = PAE.predicted_label(cls_cpu, X_train[:, image_idx])
+
+"""
+    sdp_criterion(image_idx; seed = 1, fixed_seed = true)
+
+The SDP criterion used during the search. By default every evaluation reuses the samples
+of `seed` (common random numbers), so R is a deterministic function of the mask.
+"""
+sdp_criterion(image_idx; seed = 1, fixed_seed = true) =
+    PAE.FusedVAEACSDP(kernel, sampler, cls, X_train[:, image_idx], predicted(image_idx); seed, fixed_seed)
+
+"""
+    verify_criterion(image_idx; seed = 12345)
+
+Fresh-sample estimate with VERIFY_SAMPLES samples and a seed different from the search's,
+for `search(…; verify)`.
+"""
+verify_criterion(image_idx; seed = 12345) =
+    PAE.FusedVAEACSDP(verify_kernel, sampler, cls, X_train[:, image_idx], predicted(image_idx); seed)

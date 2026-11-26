@@ -13,17 +13,16 @@ Base.@kwdef struct BackwardSearch <: AbstractSearch
     verbose::Bool = false
 end
 
-function search(alg::BackwardSearch, problem::ExplanationProblem; init = full_mask(nfeatures(problem)))
+function run_search(alg::BackwardSearch, problem::ExplanationProblem; init = full_mask(nfeatures(problem)))
     p = counted(problem)
     M = typeof(init)
     start = time()
     solutions = M[]
-    result(mask, valid, timed_out) =
-        SearchResult(mask, valid, solutions, p.criterion.count, time() - start, timed_out)
-
     # each mask is evaluated once, even when it is reached along several paths
-    validity = Dict{M,Bool}()
-    valid(m) = get!(() -> isvalid(p, m), validity, m)
+    Rs = Dict{M,Float64}()
+    valid(m) = get!(() -> Float64(criterion_value(p, m)), Rs, m) ≤ p.ε
+    result(mask, valid, timed_out) =
+        SearchResult(mask, valid, get(Rs, mask, NaN), solutions, p.criterion.count, time() - start, timed_out)
 
     valid(init) || return result(init, false, false)
     stack = [init]

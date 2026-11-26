@@ -50,6 +50,14 @@ end
 nfeatures(c::SampledEP) = length(c.xₛ)
 criterion_value(c::SampledEP, m) = 1 - ep_score(c.classifier(sample_all(condition(c.model, c.xₛ, m), c.n)), c.y)
 
+"""
+    predicted_label(classifier, x)
+
+The class the classifier assigns to a single input `x`; explanations are usually about this
+label rather than the dataset label.
+"""
+predicted_label(classifier, x) = argmax(vec(classifier(x)))
+
 # fraction of samples classified as y (first maximum wins)
 function sdp_score(logits, y::Integer)
     ŷ = onecold(logits)

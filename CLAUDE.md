@@ -25,6 +25,8 @@ PAE_N_SAMPLES=500 julia --project=. test/gpu/runtests.jl   # fused kernel: label
 julia --project=. experiments/search_mnist.jl               # explain one digit (pixels, pruning, patches)
 ```
 
+In the experiments (`setup_mnist_vaeac.jl`), y is the CNN's **prediction** on the image (`predicted(i)`), not the dataset label. `sdp_criterion(i)` uses a fixed seed (common random numbers) during the search, and `verify_criterion(i)` re-estimates the result with 10,000 fresh samples (`PAE_VERIFY_SAMPLES`). Report both values.
+
 The first run on the AMD nodes re-precompiles for that CPU (~5 min). Each script compiles its kernels (~1–2 min). `PAE_N_SAMPLES` / `PAE_BATCH_SIZE` set the samples per SDP estimate in `experiments/setup_mnist_vaeac.jl` (default 10000 / 1000). With 500 samples on an A100, one estimate takes ~6 ms.
 
 ### Other notes
@@ -39,7 +41,7 @@ The layers only talk through the contracts in `core/interface.jl`:
 - **Criterion** (`AbstractCriterion`): `criterion_value(c, mask) -> R`, lower is better. `nfeatures(c)`. Optionally `criterion_values(c, masks)` for batching.
 - **Problem**: `ExplanationProblem(criterion, ε)`. A mask is valid iff `R ≤ ε`.
 - **Heuristic** (`AbstractHeuristic`): `feature_scores(h, problem, mask, Add()|Remove(), candidates) -> Vector`. Lower is tried first.
-- **Search** (`AbstractSearch`): `search(alg, problem; init) -> SearchResult` (`mask`, `valid`, `solutions`, `n_evals`, `time`, `timed_out`).
+- **Search** (`AbstractSearch`): implement `run_search(alg, problem; init)`; users call `search(alg, problem; init, verify = nothing) -> SearchResult` (`mask`, `valid`, `R`, `final_R`, `final_valid`, `solutions`, `n_evals`, `time`, `timed_out`). `verify` is a second criterion that re-estimates the returned mask after the search.
 - Masks are `SBitSet{cld(n,64),UInt64}` (`empty_mask`, `full_mask`, `mask_from`).
 
 Folders:

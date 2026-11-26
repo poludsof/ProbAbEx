@@ -81,29 +81,53 @@ end
     AbstractSearch
 
 Required:
-- `search(alg, problem; init) -> SearchResult`
+- `run_search(alg, problem; init) -> SearchResult`
+
+Users call `search`, which adds the optional re-estimation of the result.
 """
 abstract type AbstractSearch end
 
-function search end
+function run_search end
+
+"""
+    search(alg, problem; init, verify = nothing) -> SearchResult
+
+Runs the search. If `verify` is a criterion, the returned mask is re-evaluated with it
+afterwards (e.g. with fresh samples and more of them) and reported as `final_R`.
+"""
+function search(alg::AbstractSearch, problem::ExplanationProblem; verify = nothing, kwargs...)
+    r = run_search(alg, problem; kwargs...)
+    verify === nothing && return r
+    final_R = Float64(criterion_value(verify, r.mask))
+    SearchResult(r.mask, r.valid, r.R, final_R, final_R ≤ problem.ε, r.solutions, r.n_evals, r.time, r.timed_out)
+end
 
 """
     SearchResult
 
 - `mask`: the smallest valid mask found, or the last mask examined if none was valid
-- `valid`: whether `mask` is a valid explanation
+- `valid`: whether `mask` was valid during the search
+- `R`: the criterion value of `mask` during the search (`NaN` if it was not evaluated)
+- `final_R`, `final_valid`: the re-estimate from `search(…; verify)` and whether it is
+  ≤ ε (`NaN` / `missing` without `verify`)
 - `solutions`: all valid masks found (only one in first-solution mode)
-- `n_evals`: number of criterion evaluations, including the heuristic's
+- `n_evals`: number of criterion evaluations during the search, including the heuristic's
 - `time`: seconds; `timed_out`: whether the time limit stopped the search
 """
 struct SearchResult{M}
     mask::M
     valid::Bool
+    R::Float64
+    final_R::Float64
+    final_valid::Union{Bool,Missing}
     solutions::Vector{M}
     n_evals::Int
     time::Float64
     timed_out::Bool
 end
+
+SearchResult(mask, valid, R, solutions, n_evals, time, timed_out) =
+    SearchResult(mask, valid, Float64(R), NaN, missing, solutions, n_evals, time, timed_out)
 
 # Counts criterion evaluations made by a search and its heuristic.
 mutable struct CountingCriterion{C<:AbstractCriterion} <: AbstractCriterion

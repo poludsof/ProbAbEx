@@ -15,7 +15,7 @@ Base.@kwdef struct ForwardSearch{H<:AbstractHeuristic} <: AbstractSearch
     verbose::Bool = false
 end
 
-function search(alg::ForwardSearch, problem::ExplanationProblem; init = empty_mask(nfeatures(problem)))
+function run_search(alg::ForwardSearch, problem::ExplanationProblem; init = empty_mask(nfeatures(problem)))
     p = counted(problem)
     n = nfeatures(p)
     M = typeof(init)
@@ -24,9 +24,10 @@ function search(alg::ForwardSearch, problem::ExplanationProblem; init = empty_ma
     solutions = M[]
     smallest = typemax(Int)
     ii = init
+    Rs = Dict{M,Float64}()   # criterion values of the masks checked for validity
     start = time()
     result(mask, valid, timed_out) =
-        SearchResult(mask, valid, solutions, p.criterion.count, time() - start, timed_out)
+        SearchResult(mask, valid, get(Rs, mask, NaN), solutions, p.criterion.count, time() - start, timed_out)
 
     @timeit to "forward search" while !isempty(stack)
         time() - start > alg.time_limit && return result(_smallest(solutions, ii), !isempty(solutions), true)
@@ -38,7 +39,8 @@ function search(alg::ForwardSearch, problem::ExplanationProblem; init = empty_ma
         alg.only_smaller && length(ii) ≥ smallest && continue
         alg.exclude_supersets && any(s -> issubset(s, ii), solutions) && continue
 
-        if @timeit to "isvalid" isvalid(p, ii)
+        R = @timeit to "isvalid" Rs[ii] = Float64(criterion_value(p, ii))
+        if R ≤ p.ε
             push!(solutions, ii)
             alg.verbose && println("valid mask of size $(length(ii)) found after $(round(time() - start, digits = 1))s")
             alg.first_solution && return result(ii, true, false)
