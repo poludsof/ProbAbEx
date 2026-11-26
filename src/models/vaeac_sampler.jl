@@ -135,10 +135,12 @@ function sample_all_core(prior, decoder, ldim, x01_B, m_B, ε, u, ps_prior, st_p
 
     dec_in = x_masked .* e_x .+ m_B .* e_m .+ z_C
     logits_spatial, _ = Lux.apply(decoder, dec_in, ps_dec, st_dec)
+    # the decoder outputs (784, n); same reshape as in accuracy_sdp_core
+    logits_spatial = reshape(logits_spatial, 28, 28, 1, size(logits_spatial, 2))
 
     probs = Lux.sigmoid.(logits_spatial)
 
-    gen = binary ? Float32.(u .< probs) : Float32.(probs) 
+    gen = binary ? Float32.(u .< probs) : Float32.(probs)
 
     out = x01_B .* m_B .+ gen .* (1f0 .- m_B) 
     out
