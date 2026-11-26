@@ -1,0 +1,77 @@
+# Fast tests without neural networks or GPU:  julia --project=. test/runtests.jl
+using Test
+import ProbAbEx as PAE
+using ProbAbEx: ExplanationProblem, ForwardSearch, BackwardSearch, Blind, search
+include(joinpath(@__DIR__, "regression", "common.jl"))
+
+# R = 1 - toy accuracy; every evaluation is logged as (:valid, mask)
+struct ToyCriterion{F} <: PAE.AbstractCriterion
+    n::Int
+    acc::F
+    log::Vector{Tuple{Symbol,Any}}
+end
+ToyCriterion(n; seed = 1) = ToyCriterion(n, toy_acc(n; seed), Tuple{Symbol,Any}[])
+PAE.nfeatures(c::ToyCriterion) = c.n
+PAE.criterion_value(c::ToyCriterion, m) = (push!(c.log, (:valid, m)); 1 - c.acc(m))
+
+# the heuristic used by the old toy baseline: max(0.99 - acc, 0) of each child, logged as :h
+struct ToyHeuristic{C} <: PAE.AbstractHeuristic
+    c::C
+end
+PAE.feature_scores(h::ToyHeuristic, p, mask, ::PAE.Add, candidates) =
+    map(candidates) do i
+        child = push(mask, i)
+        push!(h.c.log, (:h, child))
+        max(0.99 - h.c.acc(child), 0)
+    end
+
+is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
+
+@testset "ProbAbEx" begin
+    @testset "forward search reproduces the old forward_search" begin
+        base = deserialize(BASELINE_CPU)
+        for (n, init_ii) in ((30, Int[]), (30, [3]), (25, [17]))
+            old = base["toy_forward/n=$n/init=$init_ii/first=true"]
+            c = ToyCriterion(n)
+            r = search(ForwardSearch(heuristic = ToyHeuristic(c)), ExplanationProblem(c, 0.1);
+                       init = mask_from(n, init_ii))
+            @test r.valid
+            @test r.mask == old.sol
+            # the old search also scored the initial mask once; the new one does not
+            @test old.calls[1] == (:h, mask_from(n, init_ii))
+            @test c.log == old.calls[2:end]
+        end
+    end
+
+    @testset "blind forward search" begin
+        p = ExplanationProblem(ToyCriterion(20), 0.1)
+        r1 = search(ForwardSearch(heuristic = Blind(seed = 3)), p)
+        r2 = search(ForwardSearch(heuristic = Blind(seed = 3)), p)
+        @test r1.valid && PAE.isvalid(p, r1.mask)
+        @test r1.mask == r2.mask
+    end
+
+    @testset "backward search returns a subset-minimal mask" begin
+        for n in (8, 20, 30), seed in 1:3
+            p = ExplanationProblem(ToyCriterion(n; seed), 0.4)
+            r = search(BackwardSearch(), p)
+            @test r.valid && is_minimal(p, r.mask)
+            @test r.n_evals > 0
+        end
+    end
+
+    @testset "forward, then backward from the forward result" begin
+        c = ToyCriterion(30)
+        p = ExplanationProblem(c, 0.1)
+        f = search(ForwardSearch(heuristic = ToyHeuristic(c)), p)
+        b = search(BackwardSearch(), p; init = f.mask)
+        @test b.valid && is_minimal(p, b.mask)
+        @test issubset(b.mask, f.mask)
+    end
+
+    @testset "invalid start and time limit" begin
+        p = ExplanationProblem(ToyCriterion(10), 0.1)
+        @test !search(BackwardSearch(), p; init = PAE.empty_mask(10)).valid
+        @test search(ForwardSearch(time_limit = -1.0), p).timed_out
+    end
+end

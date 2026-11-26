@@ -41,6 +41,13 @@ end
 Subset_minimal(nn, input, output) = Subset_minimal(nn, input, output, length(input))
 Subset_minimal(nn, input) = Subset_minimal(nn, input, nn(input))
 
+include("core/interface.jl")
+include("search/forward.jl")
+include("search/backward.jl")
+
+export AbstractCriterion, ExplanationProblem, AbstractHeuristic, Blind, AbstractSearch,
+       ForwardSearch, BackwardSearch, SearchResult, search, criterion_value, nfeatures
+
 include("mnist_training.jl")
 include("criterium.jl")
 
