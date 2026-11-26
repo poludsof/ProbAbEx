@@ -38,8 +38,13 @@ include("core/interface.jl")
 include("search/forward.jl")
 include("search/backward.jl")
 
+# ---- heuristics and patches: generic, they only use the criterion interface
+include("heuristics/lookahead.jl")
+include("patches/patches.jl")
+
 export AbstractCriterion, ExplanationProblem, AbstractHeuristic, Blind, AbstractSearch,
        ForwardSearch, BackwardSearch, SearchResult, search, criterion_value, nfeatures,
+       Lookahead, Patches, grid_patches, PatchedCriterion, on_patches, lift,
        AbstractSDP, SampledSDP, SampledEP, FusedVAEACSDP, LuxClassifier, load_classifier
 
 # ---- data

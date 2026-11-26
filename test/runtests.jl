@@ -69,6 +69,32 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
         @test issubset(b.mask, f.mask)
     end
 
+    @testset "patches reproduce the old superpixel pipeline" begin
+        base = deserialize(BASELINE_CPU)
+        P = PAE.grid_patches(28, 28, 4, 4)
+        @test PAE.grid_superpixels(28, 28, 4, 4) == base["patches/labels"]
+        @test P.groups == base["patches/sp_map"]
+        @test [PAE.lift(P, mask_from(49, ii)) for ii in ([1], [2, 9, 49], 1:49)] == base["patches/expand"]
+
+        # old: forward_search(SPSubsetMinimal, ...) with an SP isvalid and the ShapleyHeuristic
+        # pattern max(0.99 - acc, 0) on the lifted masks; new: on_patches + Lookahead(floor = 0.01)
+        old = base["patches/toy_forward"]
+        c = ToyCriterion(784)
+        p = PAE.on_patches(ExplanationProblem(c, 0.1), P)
+        r = search(ForwardSearch(heuristic = PAE.Lookahead(floor = 0.01)), p)
+        @test r.valid && r.mask == old.sol
+        @test last.(c.log) == last.(old.calls[2:end])   # same masks evaluated in the same order
+    end
+
+    @testset "Lookahead scores" begin
+        c = ToyCriterion(10)
+        p = ExplanationProblem(c, 0.1)
+        m = mask_from(10, [1, 2])
+        @test PAE.feature_scores(PAE.Lookahead(), p, m, PAE.Add(), [3, 4]) ==
+              [1 - c.acc(push(m, 3)), 1 - c.acc(push(m, 4))]
+        @test PAE.feature_scores(PAE.Lookahead(), p, m, PAE.Remove(), [2]) == [1 - c.acc(mask_from(10, [1]))]
+    end
+
     @testset "criteria reproduce criterium_sdp / criterium_ep (Uniform + CPU CNN)" begin
         base = deserialize(BASELINE_CPU)
         xₛ, yₛ = mnist_binary(62)

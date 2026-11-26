@@ -280,27 +280,7 @@ end
 
 ## Superpixels
 
-#simple grid 
-function grid_superpixels(h=28, w=28, block_h=4, block_w=4)
-    labels = zeros(Int, h, w)
-    sp_id = 1
-    for r in 1:block_h:h, c in 1:block_w:w
-        for dr in 0:block_h-1, dc in 0:block_w-1
-            rr, cc = r+dr, c+dc
-            rr ≤ h && cc ≤ w && (labels[rr, cc] = sp_id)
-        end
-        sp_id += 1
-    end
-    return labels   # 28x28 Int matrix, values 1..n_sp
-end
-
-# Build the superpixel → pixel index map
-function build_sp_map(labels::Matrix{Int})
-    flat   = vec(labels)                          # 784-length
-    n_sp   = maximum(flat)
-    sp_map = [findall(==(k), flat) for k in 1:n_sp]   # sp_map[k] = pixel indices
-    return sp_map, n_sp
-end
+# grid_superpixels and build_sp_map now live in patches/patches.jl
 
 # Superpixel expansion helper
 function expand_sp_to_pixels(sp_ii::SBitSet, sp_map::Vector{Vector{Int}})
