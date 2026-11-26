@@ -1,5 +1,6 @@
 # Records the outputs of the PRE-REFACTOR code (CPU parts) into baseline_cpu.jls.
-# Run from the repo root on the old commit:  julia --project=. test/regression/record_cpu.jl
+# Uses the old API, so it only runs on commit a1c44a9 or earlier:
+#   git checkout a1c44a9 && julia --project=. test/regression/record_cpu.jl
 include("common.jl")
 import ProbAbEx as PAE
 

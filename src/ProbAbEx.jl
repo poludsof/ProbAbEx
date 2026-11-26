@@ -1,33 +1,9 @@
 module ProbAbEx
 
-# using CUDA
-using Lux
-using JuMP
-using HiGHS
-using LinearAlgebra
-using MLDatasets
-using StatsBase
-using MLUtils
-# using Base.Iterators: partition
-using Statistics
-using StaticBitSets
-# using Base
-using TimerOutputs
-using Optimisers
-using Serialization
-# using DataStructures
-# using Distributions
-using Random
-# using ADTypess
-# using FileIO
-# using ImageTransformations
-# using ImageCore
-using NNlib
-using Reactant
-using Enzyme
-using Revise
-# using ColorTypes
-using OneHotArrays # to replace Flux.onehot
+using LinearAlgebra, Random, Serialization, Statistics
+using StaticBitSets, StatsBase, TimerOutputs
+using MLDatasets, MLUtils, OneHotArrays
+using Lux, NNlib, Optimisers, Reactant, Enzyme
 
 const to = TimerOutput()
 
@@ -65,12 +41,5 @@ include("criteria/sdp.jl")
 include("adapters/mnist_cnn.jl")
 include("adapters/lux_classifier.jl")
 include("adapters/vaeac_fused.jl")
-
-# ---- old API (Subset_minimal + closures), kept until the scripts are migrated
-include("old_api/subset_minimal.jl")
-include("old_api/criterium.jl")
-include("old_api/forward_search.jl")
-include("old_api/backward_search.jl")
-include("old_api/heuristics_criteria.jl")
 
 end
