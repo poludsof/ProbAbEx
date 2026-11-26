@@ -40,12 +40,13 @@ function search(alg::ForwardSearch, problem::ExplanationProblem; init = empty_ma
 
         if @timeit to "isvalid" isvalid(p, ii)
             push!(solutions, ii)
-            alg.verbose && println("valid mask of size $(length(ii)) found")
+            alg.verbose && println("valid mask of size $(length(ii)) found after $(round(time() - start, digits = 1))s")
             alg.first_solution && return result(ii, true, false)
             smallest = min(smallest, length(ii))
             continue
         end
-        alg.verbose && println("size $(length(ii)), heuristic $h")
+        alg.verbose && println("size $(length(ii)), heuristic $(round(h, digits = 4)), ",
+                               "evals $(p.criterion.count), $(round(time() - start, digits = 1))s")
 
         candidates = [i for i in setdiff(1:n, ii) if push(ii, i) ∉ closed]
         scores = @timeit to "heuristic" feature_scores(alg.heuristic, p, ii, Add(), candidates)

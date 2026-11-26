@@ -13,10 +13,11 @@ dev = reactant_device(; force = true)
 cls = PAE.load_classifier(joinpath(MODELS, "mnist_conv_model.jls"), dev)
 sampler = PAE.load_vaeac_sampler(joinpath(MODELS, "small_new_vaeac.jls"), dev)
 
-# number of samples per SDP estimate, evaluated in batches of `batch_size`;
+# number of samples per SDP estimate, evaluated in batches of BATCH_SIZE (override with the
+# environment variables PAE_N_SAMPLES / PAE_BATCH_SIZE, e.g. for quick runs);
 # the kernel does not depend on the image, so it is compiled once and shared
-const N_SAMPLES = 10_000
-const BATCH_SIZE = 1000
+const N_SAMPLES = parse(Int, get(ENV, "PAE_N_SAMPLES", "10000"))
+const BATCH_SIZE = parse(Int, get(ENV, "PAE_BATCH_SIZE", string(min(1000, N_SAMPLES))))
 kernel = PAE.build_compiled_accuracy_looped(sampler, cls.model, cls.ps, cls.st, dev, N_SAMPLES, BATCH_SIZE)
 
 # MNIST binarized to {0,1}; labels 1..10
@@ -24,4 +25,6 @@ X_train, y_train = let (X, y) = MNIST(split = :train)[:]
     Float32.(PAE.preprocess_binary(X)), y .+ 1
 end
 
-sdp_criterion(image_idx) = PAE.FusedVAEACSDP(kernel, sampler, cls, X_train[:, image_idx], y_train[image_idx])
+# keyword arguments: seed, fixed_seed (see FusedVAEACSDP)
+sdp_criterion(image_idx; kwargs...) =
+    PAE.FusedVAEACSDP(kernel, sampler, cls, X_train[:, image_idx], y_train[image_idx]; kwargs...)

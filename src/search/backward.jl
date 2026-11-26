@@ -44,7 +44,8 @@ function search(alg::BackwardSearch, problem::ExplanationProblem; init = full_ma
             alg.verbose && println("subset-minimal mask of size $(length(ii)) found")
             alg.first_solution && return result(ii, true, false)
         else
-            alg.verbose && println("size $(length(ii)), $(length(valid_children)) valid children")
+            alg.verbose && println("size $(length(ii)), $(length(valid_children)) valid children, ",
+                                   "evals $(p.criterion.count), $(round(time() - start, digits = 1))s")
             append!(stack, filter(∉(closed), valid_children))
         end
     end

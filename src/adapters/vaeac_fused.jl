@@ -6,7 +6,7 @@ function accuracy_sdp_core( prior, decoder, cls_model,
                             ps_prior, st_prior,
                             ps_dec, st_dec,
                             ps_cls, st_cls,
-                            y::Int, ldim::Int, binary::Bool )
+                            y, ldim::Int, binary::Bool )   # y: label, an Int or traced
     n = size(ε, 2)
 
     onesB = ones(Float32, 1, 1, 1, n)
@@ -68,21 +68,36 @@ function accuracy_sdp_core( prior, decoder, cls_model,
     return sum(correct) / Float32(n)
 end
 
+"""
+    CompiledAccLooped
+
+The compiled kernel `accuracy_sdp_core_looped` for fixed `n_batches × batch_size` samples.
+Everything that changes between calls is a traced argument: the image and mask, the label
+`y` (a `ConcreteRNumber`) and the RNG state (a `ReactantRNG`, whose seed the kernel
+advances in place). Only the shapes are compile-time constants.
+"""
 struct CompiledAccLooped
     f::Any
     n_batches::Int
     batch_size::Int
 end
 
-function accuracy_sdp_core_looped(prior, decoder, cls_model, x01, m1, ps_prior, st_prior, ps_dec, st_dec, ps_cls, st_cls, y, ldim, binary, n_batches, batch_size)
+function accuracy_sdp_core_looped(prior, decoder, cls_model, x01, m1, ps_prior, st_prior, ps_dec, st_dec,
+                                  ps_cls, st_cls, y, rng, ldim, binary, n_batches, batch_size)
     total = 0f0
     for _ in 1:n_batches
-        ε = Reactant.Random.randn(Float32, ldim, batch_size)
-        u = Reactant.Random.rand(Float32, 28, 28, 1, batch_size)
+        ε = randn(rng, Float32, ldim, batch_size)
+        u = rand(rng, Float32, 28, 28, 1, batch_size)
         acc = accuracy_sdp_core(prior, decoder, cls_model, x01, m1, ε, u, ps_prior, st_prior, ps_dec, st_dec, ps_cls, st_cls, y, ldim, binary)
         total += acc
     end
     return total / Float32(n_batches)
+end
+
+# RNG state on the device; `seed === nothing` draws a random seed
+function device_rng(dev, seed = nothing)
+    s = seed === nothing ? rand(Random.RandomDevice(), UInt64, 2) : rand(MersenneTwister(seed), UInt64, 2)
+    Reactant.ReactantRNG(dev(s))
 end
 
 function build_compiled_accuracy_looped(sampler, model_cls, ps_cls, st_cls, dev, num_samples, batch_size)
@@ -98,66 +113,76 @@ function build_compiled_accuracy_looped(sampler, model_cls, ps_cls, st_cls, dev,
         sampler.ps.prior, sampler.st.prior,
         sampler.ps.decoder, sampler.st.decoder,
         ps_cls, st_cls,
-        1, ldim, true, n_batches, batch_size
+        Reactant.ConcreteRNumber(1), device_rng(dev, 0),
+        ldim, true, n_batches, batch_size
     )
     CompiledAccLooped(f, n_batches, batch_size)
 end
 
-function accuracy_sdp_batched(ii::SBitSet, sm, sampler, cal::CompiledAccLooped, model_cls, ps_cls, st_cls)
-    
+# SDP estimate for one mask; advances `rng`
+function fused_accuracy(cal::CompiledAccLooped, sampler, model_cls, ps_cls, st_cls, xₛ, y_dev, rng, ii::SBitSet)
     @timeit to "mask+move to gpu" begin
-        mask = fill(false, length(sm.input))
+        mask = fill(false, length(xₛ))
         for i in ii; mask[i] = true; end
         dev = sampler.dev
-        x01 = reshape(clamp.(Float32.(sm.input), 0f0, 1f0), 28, 28, 1, 1) |> dev
+        x01 = reshape(clamp.(Float32.(xₛ), 0f0, 1f0), 28, 28, 1, 1) |> dev
         m1  = reshape(Float32.(mask), 28, 28, 1, 1) |> dev
     end
 
-    @timeit to "compiled_acc_looped" begin
-        result = cal.f(
-            sampler.model.prior, sampler.model.decoder, model_cls,
-            x01, m1,
-            sampler.ps.prior, sampler.st.prior,
-            sampler.ps.decoder, sampler.st.decoder,
-            ps_cls, st_cls,
-            sm.output, sampler.model.ldim, true,
-            cal.n_batches, cal.batch_size
-        )
-    end
-
-    # @timeit to "gpu->cpu sync" begin
-    #     result = Float32(result)
-    # end
-    # println(typeof(result))
-
-    return result
+    @timeit to "compiled_acc_looped" cal.f(
+        sampler.model.prior, sampler.model.decoder, model_cls,
+        x01, m1,
+        sampler.ps.prior, sampler.st.prior,
+        sampler.ps.decoder, sampler.st.decoder,
+        ps_cls, st_cls,
+        y_dev, rng,
+        sampler.model.ldim, true,
+        cal.n_batches, cal.batch_size
+    )
 end
+
 """
-    FusedVAEACSDP(kernel::CompiledAccLooped, sampler::VAEACSampler, classifier::LuxClassifier, xₛ, y)
-    FusedVAEACSDP(sampler, classifier, xₛ, y; n, batch_size)
+    FusedVAEACSDP(kernel::CompiledAccLooped, sampler::VAEACSampler, classifier::LuxClassifier, xₛ, y;
+                  seed = nothing, fixed_seed = false)
+    FusedVAEACSDP(sampler, classifier, xₛ, y; n, batch_size, seed = nothing, fixed_seed = false)
 
 The SDP of a VAEAC sampler with a Lux classifier, estimated by one compiled kernel that
 samples, classifies and averages on the device. Estimates the same quantity as
 `SampledSDP(sampler, classifier, xₛ, y, n)`. The kernel does not depend on `xₛ` or `y`, so
 one kernel can be shared by the criteria of many images.
+
+Every evaluation draws fresh samples (the RNG state advances), starting from `seed`
+(random if `nothing`). With `fixed_seed = true` every evaluation reuses the samples of
+`seed`, which makes R a deterministic function of the mask.
 """
-struct FusedVAEACSDP{S<:VAEACSampler,C<:LuxClassifier,X} <: AbstractSDP
+struct FusedVAEACSDP{S<:VAEACSampler,C<:LuxClassifier,X,Y,R} <: AbstractSDP
     kernel::CompiledAccLooped
     sampler::S
     classifier::C
     xₛ::X
     y::Int
+    y_dev::Y
+    rng::R
+    fixed_seed::Bool
 end
 
-function FusedVAEACSDP(sampler::VAEACSampler, cls::LuxClassifier, xₛ, y; n, batch_size)
+function FusedVAEACSDP(kernel::CompiledAccLooped, sampler::VAEACSampler, cls::LuxClassifier, xₛ, y::Integer;
+                       seed = nothing, fixed_seed = false)
+    fixed_seed && seed === nothing && throw(ArgumentError("fixed_seed = true needs a seed"))
+    FusedVAEACSDP(kernel, sampler, cls, xₛ, Int(y), Reactant.ConcreteRNumber(Int(y)),
+                  device_rng(sampler.dev, seed), fixed_seed)
+end
+
+function FusedVAEACSDP(sampler::VAEACSampler, cls::LuxClassifier, xₛ, y; n, batch_size, kwargs...)
     kernel = build_compiled_accuracy_looped(sampler, cls.model, cls.ps, cls.st, sampler.dev, n, batch_size)
-    FusedVAEACSDP(kernel, sampler, cls, xₛ, y)
+    FusedVAEACSDP(kernel, sampler, cls, xₛ, y; kwargs...)
 end
 
 nfeatures(c::FusedVAEACSDP) = length(c.xₛ)
 
 function sdp(c::FusedVAEACSDP, m)
-    acc = accuracy_sdp_batched(m, (input = c.xₛ, output = c.y), c.sampler, c.kernel,
-                               c.classifier.model, c.classifier.ps, c.classifier.st)
+    rng = c.fixed_seed ? copy(c.rng) : c.rng
+    acc = fused_accuracy(c.kernel, c.sampler, c.classifier.model, c.classifier.ps, c.classifier.st,
+                         c.xₛ, c.y_dev, rng, m)
     @timeit to "gpu->cpu sync" Float64(Float32(acc))
 end
