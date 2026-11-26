@@ -42,15 +42,11 @@ Subset_minimal(nn, input, output) = Subset_minimal(nn, input, output, length(inp
 Subset_minimal(nn, input) = Subset_minimal(nn, input, nn(input))
 
 include("mnist_training.jl")
-# # include("plots.jl")
-# # include("milp.jl")
 include("criterium.jl")
 
 include("dataset_prep.jl")
 include("forward_search.jl")
 include("backward_search.jl")
-include("beam_search.jl")
-include("heuristic.jl")
 include("utilities.jl")
 include("heuristics_criteria.jl")
 
@@ -62,7 +58,5 @@ include("samplers/mixture_sampler.jl")
 include("samplers/VAEAC_training.jl")
 include("samplers/VAEAC_sampler.jl")
 
-# # include("/home/sofia/ProbAbEx/ext/CUDAExt.jl")
-# # include("datasets/celeba.jl")
 
 end

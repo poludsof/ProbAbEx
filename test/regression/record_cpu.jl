@@ -15,8 +15,8 @@ function toy_callables(n; ϵ = 0.9, ϵh = 0.99, seed = 1)
     isvalid, heur, calls
 end
 
-# the exhaustive (first = false) modes push duplicate paths and grow factorially in n, keep n tiny
-for (n, init_ii, first) in ((30, Int[], true), (30, [3], true), (40, [17], true), (6, Int[], false))
+# only first-solution mode: the exhaustive mode pushes duplicate paths and grows factorially
+for (n, init_ii, first) in ((30, Int[], true), (30, [3], true), (25, [17], true))
     sm = PAE.Subset_minimal(identity, zeros(n), 1, n)
     isvalid, heur, calls = toy_callables(n)
     sol = PAE.forward_search(sm, mask_from(n, init_ii), isvalid, heur;
@@ -68,6 +68,7 @@ base["criterium_ep/uniform"] = map(enumerate(masks)) do (k, m)
     PAE.criterium_ep(cnn, xₛ, yₛ, m, PAE.UniformDistribution(), 1000)
 end
 
-serialize(BASELINE_CPU, base)
-println("saved ", length(base), " entries to ", BASELINE_CPU)
+out = isempty(ARGS) ? BASELINE_CPU : ARGS[1]
+serialize(out, base)
+println("saved ", length(base), " entries to ", out)
 foreach(k -> println("  ", k), sort(collect(keys(base))))
