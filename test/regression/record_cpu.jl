@@ -61,11 +61,11 @@ end
 _, cnn = cpu_cnn()
 base["criterium_sdp/uniform"] = map(enumerate(masks)) do (k, m)
     Random.seed!(100 + k)
-    PAE.criterium_sdp(cnn, xₛ, yₛ, m, PAE.UniformDistribution(), 1000)
+    PAE.criterium_sdp(cnn, xₛ, yₛ, m, PAE.UniformDistribution(), 500)
 end
 base["criterium_ep/uniform"] = map(enumerate(masks)) do (k, m)
     Random.seed!(200 + k)
-    PAE.criterium_ep(cnn, xₛ, yₛ, m, PAE.UniformDistribution(), 1000)
+    PAE.criterium_ep(cnn, xₛ, yₛ, m, PAE.UniformDistribution(), 500)
 end
 
 out = isempty(ARGS) ? BASELINE_CPU : ARGS[1]

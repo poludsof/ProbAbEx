@@ -225,3 +225,32 @@ function accuracy_sdp_batched(ii::SBitSet, sm, sampler, cal::CompiledAccLooped, 
 
     return result
 end
+"""
+    FusedVAEACSDP(kernel::CompiledAccLooped, sampler::VAEACSampler, classifier::LuxClassifier, xₛ, y)
+    FusedVAEACSDP(sampler, classifier, xₛ, y; n, batch_size)
+
+The SDP of a VAEAC sampler with a Lux classifier, estimated by one compiled kernel that
+samples, classifies and averages on the device. Estimates the same quantity as
+`SampledSDP(sampler, classifier, xₛ, y, n)`. The kernel does not depend on `xₛ` or `y`, so
+one kernel can be shared by the criteria of many images.
+"""
+struct FusedVAEACSDP{S<:VAEACSampler,C<:LuxClassifier,X} <: AbstractSDP
+    kernel::CompiledAccLooped
+    sampler::S
+    classifier::C
+    xₛ::X
+    y::Int
+end
+
+function FusedVAEACSDP(sampler::VAEACSampler, cls::LuxClassifier, xₛ, y; n, batch_size)
+    kernel = build_compiled_accuracy_looped(sampler, cls.model, cls.ps, cls.st, sampler.dev, n, batch_size)
+    FusedVAEACSDP(kernel, sampler, cls, xₛ, y)
+end
+
+nfeatures(c::FusedVAEACSDP) = length(c.xₛ)
+
+function sdp(c::FusedVAEACSDP, m)
+    acc = accuracy_sdp_batched(m, (input = c.xₛ, output = c.y), c.sampler, c.kernel,
+                               c.classifier.model, c.classifier.ps, c.classifier.st)
+    @timeit to "gpu->cpu sync" Float64(Float32(acc))
+end

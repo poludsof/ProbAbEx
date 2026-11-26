@@ -174,3 +174,22 @@ function sample_all(r::ConditionedVAEAC, compiled_sample, n::Integer; binary=tru
                     r.r.st.decoder,
                     binary)
 end
+
+"""
+    CompiledVAEACSampler(sampler, compiled_sample)
+
+A VAEAC sampler whose `sample_all` runs a precompiled `sample_all_core` kernel.
+"""
+struct CompiledVAEACSampler{S<:VAEACSampler,F}
+    sampler::S
+    compiled::F
+end
+
+struct ConditionedCompiledVAEAC{C,F}
+    cond::C
+    compiled::F
+end
+
+condition(r::CompiledVAEACSampler, xₛ::AbstractVector, known_ii::SBitSet) =
+    ConditionedCompiledVAEAC(condition(r.sampler, xₛ, known_ii), r.compiled)
+sample_all(r::ConditionedCompiledVAEAC, n::Integer) = sample_all(r.cond, r.compiled, n)

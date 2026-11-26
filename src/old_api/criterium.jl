@@ -1,12 +1,4 @@
-function ep_score(logits, y::Integer)
-    logŷ = softmax(logits)
-    mean(logŷ[y,:])
-end
-
-function sdp_score(logits, y::Integer)
-    ŷ =  onecold(logits)
-    sum(==(y), ŷ) / length(ŷ)
-end
+# sdp_score and ep_score now live in criteria/sdp.jl
 
 # criterium_sdp(model, img, y, ii::Nothing, sampler::Nothing, num_samples) = 1
 

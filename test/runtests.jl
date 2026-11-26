@@ -1,7 +1,7 @@
-# Fast tests without neural networks or GPU:  julia --project=. test/runtests.jl
+# CPU-only tests (toy problems, plus the CNN on one MNIST image):  julia --project=. test/runtests.jl
 using Test
 import ProbAbEx as PAE
-using ProbAbEx: ExplanationProblem, ForwardSearch, BackwardSearch, Blind, search
+using ProbAbEx: ExplanationProblem, ForwardSearch, BackwardSearch, Blind, search, criterion_value
 include(joinpath(@__DIR__, "regression", "common.jl"))
 
 # R = 1 - toy accuracy; every evaluation is logged as (:valid, mask)
@@ -67,6 +67,21 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
         b = search(BackwardSearch(), p; init = f.mask)
         @test b.valid && is_minimal(p, b.mask)
         @test issubset(b.mask, f.mask)
+    end
+
+    @testset "criteria reproduce criterium_sdp / criterium_ep (Uniform + CPU CNN)" begin
+        base = deserialize(BASELINE_CPU)
+        xₛ, yₛ = mnist_binary(62)
+        cls = PAE.load_classifier(joinpath(ROOT, "models", "mnist_conv_model.jls"))
+        u = PAE.UniformDistribution()
+        for (k, m) in enumerate(probe_masks(784))
+            Random.seed!(k)
+            @test PAE.sample_all(PAE.condition(u, xₛ, m), 20) == base["uniform/samples"][k]
+            Random.seed!(100 + k)
+            @test criterion_value(PAE.SampledSDP(u, cls, xₛ, yₛ, 500), m) == 1 - base["criterium_sdp/uniform"][k]
+            Random.seed!(200 + k)
+            @test criterion_value(PAE.SampledEP(u, cls, xₛ, yₛ, 500), m) == 1 - base["criterium_ep/uniform"][k]
+        end
     end
 
     @testset "invalid start and time limit" begin
