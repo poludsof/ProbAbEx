@@ -56,10 +56,8 @@ function accuracy_sdp(ŷ::Matrix, y::Vector, omask::SBitSet)
     mean(correct)
 end
 
-function accuracy_sdp(logits::AbstractMatrix, y::Integer)
-    ŷ =  onecold(logits)
-    sum(==(y), ŷ) / length(ŷ)
-end
+# accuracy_sdp(logits::AbstractMatrix, y::Integer) was defined here a second time (with
+# onecold); the definition further below always overwrote it, so only that one is kept.
 
 # Initial: accuracy_sdp
 # function accuracy_sdp(ii::SBitSet, sm, sampler, num_samples; verbose = false)
