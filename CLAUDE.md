@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-ProbAbEx is a Julia research package for **probabilistic abductive explanations** of classifiers (MNIST). Given an input `xₛ` and a black-box classifier, it searches for a small set of features (pixels or patches) such that, with those features fixed and the rest resampled from a conditional model, the classifier keeps its prediction with probability ≥ `1 - ε` (the SDP).
+ProbAbEx is a Julia research package for **probabilistic abductive explanations** of classifiers (MNIST). Given an input `xₛ` and a black-box classifier, it searches for a small set of features (pixels or superpixels) such that, with those features fixed and the rest resampled from a conditional model, the classifier keeps its prediction with probability ≥ `1 - ε` (the SDP).
 
 ## Running code
 
@@ -22,7 +22,7 @@ julia --project=. test/runtests.jl              # CPU tests (toy problems + CNN 
 srun -p amdgpufast --gres=gpu:a100:1 --mem=48G --time=02:00:00 --pty bash -i
 source scripts/gpu_env.sh
 PAE_N_SAMPLES=500 julia --project=. test/gpu/runtests.jl   # fused kernel: labels, fused vs generic, RNG
-julia --project=. experiments/search_mnist.jl               # explain one digit (pixels, pruning, patches)
+julia --project=. experiments/search_mnist.jl               # explain one digit (pixels, pruning, superpixels)
 ```
 
 In the experiments (`setup_mnist_vaeac.jl`), y is the CNN's **prediction** on the image (`predicted(i)`), not the dataset label. `sdp_criterion(i)` uses a fixed seed (common random numbers) during the search, and `verify_criterion(i)` re-estimates the result with 10,000 fresh samples (`PAE_VERIFY_SAMPLES`). Report both values.
@@ -47,7 +47,7 @@ The layers only talk through the contracts in `core/interface.jl`:
 Folders:
 - `search/`: `ForwardSearch(; heuristic = Blind(), …)` (best-first, ported from the old `forward_search`) and `BackwardSearch()` (depth-first removal down to a subset-minimal mask). Forward then pruning is `search(BackwardSearch(), p; init = fwd.mask)`.
 - `heuristics/`: `Blind(; seed)` (in `core/`) and `Lookahead(; floor)`, which scores `max(R(child) - floor, 0)`. With `floor = 1 - ϵ` it is the old `ShapleyHeuristic`.
-- `patches/`: `grid_patches`, `lift`, `PatchedCriterion` and `on_patches(problem, patches)`. The search just sees fewer features.
+- `superpixels/`: `grid_superpixels`, `lift`, `SuperpixelCriterion` and `on_superpixels(problem, superpixels)`. The search just sees fewer features.
 - `criteria/sdp.jl`: `AbstractSDP` (`sdp(c, mask)`, R = 1 − SDP), `SampledSDP(model, classifier, xₛ, y, n)`, and `SampledEP` (expected probability).
 - `models/`: conditional models with `condition(model, xₛ, mask)` / `sample_all(cond, n)`: `UniformDistribution` (±1 output), `BernoulliMixture`, `VAEACSampler` (+ `CompiledVAEACSampler`). `vaeac.jl` holds the model and its training. The type names must stay at the top level of `ProbAbEx`, because the `.jls` models are serialized with them.
 - `adapters/`: the only place that knows the classifier is a Lux network. `LuxClassifier` / `load_classifier`. `vaeac_fused.jl` has the fused Reactant kernel (`build_compiled_accuracy_looped`) and `FusedVAEACSDP`, which samples, classifies and averages in one GPU call. The label and RNG state are traced arguments: plain `Int` arguments to a `@compile`d function become compile-time constants, and `randn` without an RNG argument uses a seed fixed at compile time. Each evaluation draws fresh samples; `seed = …, fixed_seed = true` makes R deterministic. `mnist_cnn.jl` trains the CNN.

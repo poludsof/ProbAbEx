@@ -1,4 +1,4 @@
-# Explain one MNIST digit: forward search over pixels and over 4×4 patches, then backward
+# Explain one MNIST digit: forward search over pixels and over 4×4 superpixels, then backward
 # pruning. Replaces tests/vaeac_search.jl (now in legacy/scripts). Run on an A100 node from
 # the repo root (see scripts/gpu_env.sh), cell by cell or as
 #   julia --project=. experiments/search_mnist.jl
@@ -34,8 +34,8 @@ end
 vaeac_cpu = load_vaeac_cpu(joinpath(MODELS, "small_new_vaeac.jls"))
 
 # print, append to the CSV, then plot
-function record(name, r; patches = nothing)
-    px = patches === nothing ? r.mask : PAE.lift(patches, r.mask)
+function record(name, r; superpixels = nothing)
+    px = superpixels === nothing ? r.mask : PAE.lift(superpixels, r.mask)
     println("$name: size = $(length(r.mask)), SDP search = $(round(1 - r.R, digits = 4)), ",
             "SDP final = $(round(1 - r.final_R, digits = 4)), valid = $(r.valid), ",
             "final_valid = $(r.final_valid), evals = $(r.n_evals), ",
@@ -48,7 +48,7 @@ function record(name, r; patches = nothing)
     end
     println("saved results: ", csv_path)
     try_plot_search_result(joinpath(results_dir, "figures"), name, image_idx, X_train[:, image_idx],
-                           predicted(image_idx), r; patches, vaeac = vaeac_cpu, classifier = cls_cpu, stamp)
+                           predicted(image_idx), r; superpixels, vaeac = vaeac_cpu, classifier = cls_cpu, stamp)
 end
 
 ## forward search over pixels, starting from one random pixel (as the old script did)
@@ -65,15 +65,15 @@ if r.valid
     println("backward removed $(length(r.mask) - length(b.mask)) of $(length(r.mask)) pixels")
 end
 
-## forward search over 4×4 patches, then backward pruning
-patches = PAE.grid_patches(28, 28, 4, 4)
-patch_problem = PAE.on_patches(problem, patches)
-patch_verify = PAE.PatchedCriterion(verify, patches)
+## forward search over 4×4 superpixels, then backward pruning
+superpixels = PAE.grid_superpixels(28, 28, 4, 4)
+sp_problem = PAE.on_superpixels(problem, superpixels)
+sp_verify = PAE.SuperpixelCriterion(verify, superpixels)
 reset_timer!(PAE.to)
-r_sp = search(ForwardSearch(; heuristic, time_limit, verbose = true), patch_problem; verify = patch_verify)
-record("superpixels", r_sp; patches)
+r_sp = search(ForwardSearch(; heuristic, time_limit, verbose = true), sp_problem; verify = sp_verify)
+record("superpixels", r_sp; superpixels)
 if r_sp.valid
-    b_sp = search(BackwardSearch(; time_limit, verbose = true), patch_problem; init = r_sp.mask, verify = patch_verify)
-    record("backward_superpixels", b_sp; patches)
+    b_sp = search(BackwardSearch(; time_limit, verbose = true), sp_problem; init = r_sp.mask, verify = sp_verify)
+    record("backward_superpixels", b_sp; superpixels)
 end
 show(PAE.to); println()

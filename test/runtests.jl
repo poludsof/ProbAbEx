@@ -69,18 +69,18 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
         @test issubset(b.mask, f.mask)
     end
 
-    @testset "patches reproduce the old superpixel pipeline" begin
+    @testset "superpixels reproduce the old superpixel pipeline" begin
         base = deserialize(BASELINE_CPU)
-        P = PAE.grid_patches(28, 28, 4, 4)
-        @test PAE.grid_superpixels(28, 28, 4, 4) == base["patches/labels"]
-        @test P.groups == base["patches/sp_map"]
-        @test [PAE.lift(P, mask_from(49, ii)) for ii in ([1], [2, 9, 49], 1:49)] == base["patches/expand"]
+        SP = PAE.grid_superpixels(28, 28, 4, 4)
+        @test PAE.grid_superpixel_labels(28, 28, 4, 4) == base["superpixels/labels"]
+        @test SP.groups == base["superpixels/sp_map"]
+        @test [PAE.lift(SP, mask_from(49, ii)) for ii in ([1], [2, 9, 49], 1:49)] == base["superpixels/expand"]
 
         # old: forward_search(SPSubsetMinimal, ...) with an SP isvalid and the ShapleyHeuristic
-        # pattern max(0.99 - acc, 0) on the lifted masks; new: on_patches + Lookahead(floor = 0.01)
-        old = base["patches/toy_forward"]
+        # pattern max(0.99 - acc, 0) on the lifted masks; new: on_superpixels + Lookahead(floor = 0.01)
+        old = base["superpixels/toy_forward"]
         c = ToyCriterion(784)
-        p = PAE.on_patches(ExplanationProblem(c, 0.1), P)
+        p = PAE.on_superpixels(ExplanationProblem(c, 0.1), SP)
         r = search(ForwardSearch(heuristic = PAE.Lookahead(floor = 0.01)), p)
         @test r.valid && r.mask == old.sol
         @test last.(c.log) == last.(old.calls[2:end])   # same masks evaluated in the same order

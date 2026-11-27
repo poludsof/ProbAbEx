@@ -30,12 +30,13 @@ end
 # expand_bcwd returns the whole stack, which backward_search then filters and appends to
 # itself, so the stack doubles every step and the search never terminates.
 
-# ---------------------------------------------------------------- patches (superpixels)
+# ---------------------------------------------------------------- superpixels
+# (old API: here grid_superpixels returns the label matrix, now grid_superpixel_labels)
 labels = PAE.grid_superpixels(28, 28, 4, 4)
 sp_map, n_sp = PAE.build_sp_map(labels)
-base["patches/labels"] = labels
-base["patches/sp_map"] = sp_map
-base["patches/expand"] = [PAE.expand_sp_to_pixels(mask_from(n_sp, ii), sp_map) for ii in ([1], [2, 9, 49], 1:n_sp)]
+base["superpixels/labels"] = labels
+base["superpixels/sp_map"] = sp_map
+base["superpixels/expand"] = [PAE.expand_sp_to_pixels(mask_from(n_sp, ii), sp_map) for ii in ([1], [2, 9, 49], 1:n_sp)]
 
 let n = 784
     acc = toy_acc(n)
@@ -46,7 +47,7 @@ let n = 784
     heur = sp -> (px = PAE.expand_sp_to_pixels(sp, sp_map); push!(calls, (:h, px)); max(0.99 - acc(px), 0))
     sol = PAE.forward_search(sp_sm, mask_from(n_sp, Int[]), isvalid, heur;
                              refine_with_backward = false, terminate_on_first_solution = true)
-    base["patches/toy_forward"] = (; sol, calls)
+    base["superpixels/toy_forward"] = (; sol, calls)
 end
 
 # ---------------------------------------------------------------- samplers

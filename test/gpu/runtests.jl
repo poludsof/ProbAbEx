@@ -57,11 +57,11 @@ fresh(i) = sdp_criterion(i; seed = nothing, fixed_seed = false)   # new samples 
     @testset "verify re-estimates the result with fresh samples" begin
         v = verify_criterion(62)
         @test !v.fixed_seed && v.kernel.n_batches * v.kernel.batch_size == VERIFY_SAMPLES
-        patches = PAE.grid_patches(28, 28, 4, 4)
-        p = PAE.on_patches(ExplanationProblem(sdp_criterion(62), 0.1), patches)
-        r = search(BackwardSearch(time_limit = 300.0), p; verify = PAE.PatchedCriterion(v, patches))
+        superpixels = PAE.grid_superpixels(28, 28, 4, 4)
+        p = PAE.on_superpixels(ExplanationProblem(sdp_criterion(62), 0.1), superpixels)
+        r = search(BackwardSearch(time_limit = 300.0), p; verify = PAE.SuperpixelCriterion(v, superpixels))
         @test r.valid && !r.timed_out && r.R ≤ 0.1
         @test 0 ≤ r.final_R ≤ 1 && r.final_valid == (r.final_R ≤ 0.1)
-        println("backward over all 49 patches: $(length(r.mask)) patches, SDP search $(1 - r.R), final $(1 - r.final_R)")
+        println("backward over all 49 superpixels: $(length(r.mask)) superpixels, SDP search $(1 - r.R), final $(1 - r.final_R)")
     end
 end

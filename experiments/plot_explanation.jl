@@ -81,20 +81,20 @@ function plot_explanation(path, x, mask; vaeac, classifier = nothing, n_samples 
 end
 
 """
-    plot_search_result(dir, name, image_idx, x, predicted, r::SearchResult; patches = nothing,
+    plot_search_result(dir, name, image_idx, x, predicted, r::SearchResult; superpixels = nothing,
                        vaeac, classifier = nothing, stamp = "") -> path
 
 Saves `dir/img<image_idx>_<name>[_<stamp>].png` for a search result: the title has the
 image index, the predicted digit (`predicted` is the class, 1..10), the mask size, and the
-SDP during the search and of the final re-estimate. For a search over `patches` the mask is
+SDP during the search and of the final re-estimate. For a search over `superpixels` the mask is
 lifted to pixels.
 """
-function plot_search_result(dir, name, image_idx, x, predicted, r; patches = nothing, vaeac,
+function plot_search_result(dir, name, image_idx, x, predicted, r; superpixels = nothing, vaeac,
                             classifier = nothing, stamp = "")
-    px = patches === nothing ? r.mask : PAE.lift(patches, r.mask)
+    px = superpixels === nothing ? r.mask : PAE.lift(superpixels, r.mask)
     mask = falses(length(x))
     foreach(i -> mask[i] = true, px)
-    size_str = patches === nothing ? "$(length(px)) px" : "$(length(r.mask)) patches ($(length(px)) px)"
+    size_str = superpixels === nothing ? "$(length(px)) px" : "$(length(r.mask)) superpixels ($(length(px)) px)"
     status = r.valid ? "" : r.timed_out ? " (timed out, not valid)" : " (not valid)"
     sdp(R) = isnan(R) ? "–" : string(round(1 - R, digits = 3))
     title = "image $image_idx | predicted digit $(predicted - 1) | $name: $size_str$status | " *
