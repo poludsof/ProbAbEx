@@ -7,7 +7,8 @@ using Lux, MLDatasets, Random, Reactant, TimerOutputs   # Lux provides reactant_
 
 const MODELS = joinpath(@__DIR__, "..", "models")
 
-Reactant.set_default_backend("gpu")
+# PAE_BACKEND=cpu runs everything on Reactant's CPU backend (slow; for quick checks)
+Reactant.set_default_backend(get(ENV, "PAE_BACKEND", "gpu"))
 dev = reactant_device(; force = true)
 
 cls = PAE.load_classifier(joinpath(MODELS, "mnist_conv_model.jls"), dev)

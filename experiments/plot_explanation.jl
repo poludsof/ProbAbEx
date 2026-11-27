@@ -82,15 +82,15 @@ end
 
 """
     plot_search_result(dir, name, image_idx, x, predicted, r::SearchResult; patches = nothing,
-                       vaeac, classifier = nothing) -> path
+                       vaeac, classifier = nothing, stamp = "") -> path
 
-Saves `dir/img<image_idx>_<name>.png` for a search result: the title has the image index,
-the predicted digit (`predicted` is the class, 1..10), the mask size, and the SDP during
-the search and of the final re-estimate. For a search over `patches` the mask is lifted to
-pixels.
+Saves `dir/img<image_idx>_<name>[_<stamp>].png` for a search result: the title has the
+image index, the predicted digit (`predicted` is the class, 1..10), the mask size, and the
+SDP during the search and of the final re-estimate. For a search over `patches` the mask is
+lifted to pixels.
 """
 function plot_search_result(dir, name, image_idx, x, predicted, r; patches = nothing, vaeac,
-                            classifier = nothing)
+                            classifier = nothing, stamp = "")
     px = patches === nothing ? r.mask : PAE.lift(patches, r.mask)
     mask = falses(length(x))
     foreach(i -> mask[i] = true, px)
@@ -99,5 +99,23 @@ function plot_search_result(dir, name, image_idx, x, predicted, r; patches = not
     sdp(R) = isnan(R) ? "–" : string(round(1 - R, digits = 3))
     title = "image $image_idx | predicted digit $(predicted - 1) | $name: $size_str$status | " *
             "SDP search $(sdp(r.R)) | final $(sdp(r.final_R))"
-    plot_explanation(joinpath(dir, "img$(image_idx)_$name.png"), x, mask; vaeac, classifier, title)
+    file = "img$(image_idx)_$name" * (isempty(stamp) ? "" : "_$stamp") * ".png"
+    plot_explanation(joinpath(dir, file), x, mask; vaeac, classifier, title)
+end
+
+"""
+    try_plot_search_result(args...; kwargs...) -> path or nothing
+
+`plot_search_result` that prints the error instead of throwing, so a failed figure does not
+end a run.
+"""
+function try_plot_search_result(args...; kwargs...)
+    try
+        path = plot_search_result(args...; kwargs...)
+        println("saved figure: ", path)
+        path
+    catch e
+        println("plotting failed: ", sprint(showerror, e, catch_backtrace()))
+        nothing
+    end
 end
