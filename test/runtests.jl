@@ -106,7 +106,8 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
             Random.seed!(100 + k)
             @test criterion_value(PAE.SampledSDP(u, cls, xₛ, yₛ, 500), m) == 1 - base["criterium_sdp/uniform"][k]
             Random.seed!(200 + k)
-            @test criterion_value(PAE.SampledEP(u, cls, xₛ, yₛ, 500), m) == 1 - base["criterium_ep/uniform"][k]
+            # EP averages softmax outputs, whose last bits differ between CPU types
+            @test criterion_value(PAE.SampledEP(u, cls, xₛ, yₛ, 500), m) ≈ 1 - base["criterium_ep/uniform"][k] rtol = 1e-5
         end
     end
 
@@ -124,6 +125,15 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
 
         b = search(BackwardSearch(), p; init = r.mask, verify = v)
         @test b.R == 1 - c.acc(b.mask) && b.final_R == 1 - v.acc(b.mask)
+    end
+
+    @testset "SeededCriterion reuses the random numbers" begin
+        noisy = ToyCriterion(10, m -> rand(), Tuple{Symbol,Any}[])
+        c = PAE.SeededCriterion(noisy, 7)
+        m = mask_from(10, [1, 2])
+        @test criterion_value(c, m) == criterion_value(c, m)
+        @test criterion_value(c, m) != criterion_value(PAE.SeededCriterion(noisy, 8), m)
+        @test PAE.nfeatures(c) == 10
     end
 
     @testset "invalid start and time limit" begin

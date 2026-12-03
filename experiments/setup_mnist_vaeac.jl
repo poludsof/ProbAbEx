@@ -30,6 +30,9 @@ verify_kernel = PAE.build_compiled_accuracy_looped(sampler, cls.model, cls.ps, c
 X_train, y_train = let (X, y) = MNIST(split = :train)[:]
     Float32.(PAE.preprocess_binary(X)), y .+ 1
 end
+X_test, y_test = let (X, y) = MNIST(split = :test)[:]
+    Float32.(PAE.preprocess_binary(X)), y .+ 1
+end
 
 # An explanation is about the network's own decision: y is the CNN's prediction on the
 # image, not the dataset label.
@@ -42,7 +45,8 @@ The SDP criterion used during the search. By default every evaluation reuses the
 of `seed` (common random numbers), so R is a deterministic function of the mask.
 """
 sdp_criterion(image_idx; seed = 1, fixed_seed = true) =
-    PAE.FusedVAEACSDP(kernel, sampler, cls, X_train[:, image_idx], predicted(image_idx); seed, fixed_seed)
+    vaeac_criterion(X_train[:, image_idx], predicted(image_idx); seed, fixed_seed)
+vaeac_criterion(x, y; seed = 1, fixed_seed = true) = PAE.FusedVAEACSDP(kernel, sampler, cls, x, y; seed, fixed_seed)
 
 """
     verify_criterion(image_idx; seed = 12345)
@@ -50,5 +54,5 @@ sdp_criterion(image_idx; seed = 1, fixed_seed = true) =
 Fresh-sample estimate with VERIFY_SAMPLES samples and a seed different from the search's,
 for `search(…; verify)`.
 """
-verify_criterion(image_idx; seed = 12345) =
-    PAE.FusedVAEACSDP(verify_kernel, sampler, cls, X_train[:, image_idx], predicted(image_idx); seed)
+verify_criterion(image_idx; seed = 12345) = vaeac_verify(X_train[:, image_idx], predicted(image_idx); seed)
+vaeac_verify(x, y; seed = 12345) = PAE.FusedVAEACSDP(verify_kernel, sampler, cls, x, y; seed)

@@ -21,7 +21,7 @@ include("superpixels/superpixels.jl")
 export AbstractCriterion, ExplanationProblem, AbstractHeuristic, Blind, AbstractSearch,
        ForwardSearch, BackwardSearch, SearchResult, search, criterion_value, nfeatures,
        Lookahead, Superpixels, grid_superpixels, SuperpixelCriterion, on_superpixels, lift,
-       AbstractSDP, SampledSDP, SampledEP, predicted_label, FusedVAEACSDP, LuxClassifier, load_classifier
+       AbstractSDP, SampledSDP, SampledEP, SeededCriterion, predicted_label, FusedVAEACSDP, LuxClassifier, load_classifier
 
 # ---- data
 include("data/mnist.jl")
@@ -36,6 +36,7 @@ include("models/vaeac_sampler.jl")
 
 # ---- criteria: R(mask) for a black-box classifier
 include("criteria/sdp.jl")
+include("criteria/seeded.jl")
 
 # ---- adapters: the only files that know the classifier is a Lux network
 include("adapters/mnist_cnn.jl")

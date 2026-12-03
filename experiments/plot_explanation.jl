@@ -51,19 +51,27 @@ function image_panel!(pos, img, title)
     ax = Axis(pos; title, aspect = DataAspect(), yreversed = true, titlesize = 13)
     hidedecorations!(ax); hidespines!(ax)
     image!(ax, 0 .. 28, 0 .. 28, img; interpolate = false)   # first index = x, as in MNIST features
+    # grid lines between the pixels, as in style_axis! in experiments/vaeac_sampling.jl
+    for k in 0:28
+        hlines!(ax, k; color = :gray20, linewidth = 0.5)
+        vlines!(ax, k; color = :gray20, linewidth = 0.5)
+    end
     ax
 end
 
 """
-    plot_explanation(path, x, mask; vaeac, classifier = nothing, n_samples = 6, title, rng)
+    plot_explanation(path, x, mask; vaeac, classifier = nothing, n_samples = 6, title, rng,
+                     samples_fn = nothing)
 
 Saves one figure to `path`: the image `x` (784 pixels in {0,1}), the mask (a length-784
-Bool vector), and `n_samples` VAEAC samples conditioned on the mask. With a `classifier`
+Bool vector), and `n_samples` samples conditioned on the mask: from the VAEAC, or from
+`samples_fn(x, mask, n; rng) -> 28×28×1×n` in {0,1} for another model. With a `classifier`
 (black box: batch → class scores) each sample is labeled with its predicted digit.
 """
 function plot_explanation(path, x, mask; vaeac, classifier = nothing, n_samples = 6, title = "",
-                          rng = MersenneTwister(0))
-    samples = vaeac_samples(vaeac, x, mask, n_samples; rng)
+                          rng = MersenneTwister(0), samples_fn = nothing)
+    samples = samples_fn === nothing ? vaeac_samples(vaeac, x, mask, n_samples; rng) :
+                                       samples_fn(x, mask, n_samples; rng)
     # predicted digit (classes are 1..10 for digits 0..9)
     preds = classifier === nothing ? nothing : vec(map(c -> c[1] - 1, argmax(classifier(samples); dims = 1)))
 
@@ -82,15 +90,17 @@ end
 
 """
     plot_search_result(dir, name, image_idx, x, predicted, r::SearchResult; superpixels = nothing,
-                       vaeac, classifier = nothing, stamp = "") -> path
+                       vaeac, classifier = nothing, stamp = "", filename = nothing,
+                       samples_fn = nothing) -> path
 
-Saves `dir/img<image_idx>_<name>[_<stamp>].png` for a search result: the title has the
+Saves `dir/img<image_idx>_<name>[_<stamp>].png` (or `dir/filename`) for a search result; the
+sample panels come from the VAEAC or `samples_fn` (see `plot_explanation`). The title has the
 image index, the predicted digit (`predicted` is the class, 1..10), the mask size, and the
 SDP during the search and of the final re-estimate. For a search over `superpixels` the mask is
 lifted to pixels.
 """
 function plot_search_result(dir, name, image_idx, x, predicted, r; superpixels = nothing, vaeac,
-                            classifier = nothing, stamp = "")
+                            classifier = nothing, stamp = "", filename = nothing, samples_fn = nothing)
     px = superpixels === nothing ? r.mask : PAE.lift(superpixels, r.mask)
     mask = falses(length(x))
     foreach(i -> mask[i] = true, px)
@@ -99,8 +109,8 @@ function plot_search_result(dir, name, image_idx, x, predicted, r; superpixels =
     sdp(R) = isnan(R) ? "–" : string(round(1 - R, digits = 3))
     title = "image $image_idx | predicted digit $(predicted - 1) | $name: $size_str$status | " *
             "SDP search $(sdp(r.R)) | final $(sdp(r.final_R))"
-    file = "img$(image_idx)_$name" * (isempty(stamp) ? "" : "_$stamp") * ".png"
-    plot_explanation(joinpath(dir, file), x, mask; vaeac, classifier, title)
+    file = something(filename, "img$(image_idx)_$name" * (isempty(stamp) ? "" : "_$stamp") * ".png")
+    plot_explanation(joinpath(dir, file), x, mask; vaeac, classifier, title, samples_fn)
 end
 
 """
