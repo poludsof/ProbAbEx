@@ -106,8 +106,8 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
             Random.seed!(100 + k)
             @test criterion_value(PAE.SampledSDP(u, cls, xₛ, yₛ, 500), m) == 1 - base["criterium_sdp/uniform"][k]
             Random.seed!(200 + k)
-            # EP averages softmax outputs, whose last bits differ between CPU types
-            @test criterion_value(PAE.SampledEP(u, cls, xₛ, yₛ, 500), m) ≈ 1 - base["criterium_ep/uniform"][k] rtol = 1e-5
+            # EP averages Float32 softmax outputs, which differ by ~1e-8 between CPU types
+            @test criterion_value(PAE.SampledEP(u, cls, xₛ, yₛ, 500), m) ≈ 1 - base["criterium_ep/uniform"][k] atol = 1e-6
         end
     end
 
