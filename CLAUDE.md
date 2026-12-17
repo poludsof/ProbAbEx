@@ -51,7 +51,7 @@ Folders:
 - `criteria/sdp.jl`: `AbstractSDP` (`sdp(c, mask)`, R = 1 − SDP), `SampledSDP(model, classifier, xₛ, y, n)`, and `SampledEP` (expected probability).
 - `models/`: conditional models with `condition(model, xₛ, mask)` / `sample_all(cond, n)`: `UniformDistribution` (±1 output), `BernoulliMixture`, `VAEACSampler` (+ `CompiledVAEACSampler`). `vaeac.jl` holds the model and its training. The type names must stay at the top level of `ProbAbEx`, because the `.jls` models are serialized with them.
 - `adapters/`: the only place that knows the classifier is a Lux network. `LuxClassifier` / `load_classifier`. `vaeac_fused.jl` has the fused Reactant kernel (`build_compiled_accuracy_looped`) and `FusedVAEACSDP`, which samples, classifies and averages in one GPU call. The label and RNG state are traced arguments: plain `Int` arguments to a `@compile`d function become compile-time constants, and `randn` without an RNG argument uses a seed fixed at compile time. Each evaluation draws fresh samples; `seed = …, fixed_seed = true` makes R deterministic. `mnist_cnn.jl` trains the CNN.
-- `data/mnist.jl`: binarization helpers.
+- `data/mnist.jl`: binarization helpers. `data/celeba.jl`: CelebA loader. The data and cache live outside the repo in `CELEBA_DIR` (default `/mnt/personal/poludsof/data/celeba`). `experiments/build_celeba_cache.jl` (CPU SLURM job, ~3 min with 8 threads) writes `celeba_64x64.jls` there: `images` UInt8 64×64×3×202599 in (x, y, channel) order (centre 178×178 crop, area-averaged to 64×64), `attributes` 40×N Bool, `attribute_names`, `split` (0 train / 1 val / 2 test), `image_ids`. Read it with `load_celeba()`.
 
 Pixel encoding still differs by model: VAEAC uses `{0,1}`, while Uniform and Bernoulli output `{-1,+1}`.
 

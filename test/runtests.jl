@@ -152,6 +152,36 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
         @test_throws ArgumentError search(FloatingSearch(period = 0), problems.plain())
     end
 
+    @testset "CelebA loader" begin
+        # area resize: constants stay constant, an exact 2× downsample takes block means
+        @test PAE.area_resize(fill(0.5f0, 9, 7), 4, 3) ≈ fill(0.5f0, 4, 3)
+        @test PAE.area_resize(Float32[1 2 3 4; 5 6 7 8; 9 10 11 12; 13 14 15 16], 2, 2) ≈ Float32[3.5 5.5; 11.5 13.5]
+
+        dir = PAE.celeba_dir()
+        if isdir(dir)
+            labels = PAE.load_celeba_labels(dir)
+            @test length(labels.image_ids) == PAE.CELEBA_COUNT == size(labels.attributes, 2) == length(labels.split)
+            @test length(labels.attribute_names) == 40 && "Blond_Hair" in labels.attribute_names
+            # 000001.jpg: 5_o_Clock_Shadow = -1, Arched_Eyebrows = 1, Young = 1; split 0
+            a(name) = labels.attributes[findfirst(==(name), labels.attribute_names), 1]
+            @test labels.image_ids[1] == "000001.jpg" && !a("5_o_Clock_Shadow") && a("Arched_Eyebrows") && a("Young")
+            @test labels.split[1] == 0 && labels.split[end] == 2
+
+            img = PAE.celeba_image(joinpath(dir, "img_align_celeba", "000001.jpg"))
+            @test size(img) == (64, 64, 3) && eltype(img) == UInt8 && length(unique(img)) > 50
+
+            out = tempname() * ".jls"
+            data = PAE.build_celeba_cache(; dir, out, limit = 3)
+            back = PAE.load_celeba(; path = out)
+            @test size(back.images) == (64, 64, 3, 3) && back.images[:, :, :, 1] == img
+            @test back.attributes == labels.attributes[:, 1:3] && back.split == labels.split[1:3]
+            @test back.image_ids == labels.image_ids[1:3] && back.attribute_names == labels.attribute_names
+            rm(out)
+        else
+            @info "CelebA tests on images skipped: $dir not found"
+        end
+    end
+
     @testset "unknown strategies are rejected" begin
         p = ExplanationProblem(ToyCriterion(10), 0.1)
         @test_throws ArgumentError search(ForwardSearch(strategy = :nope), p)

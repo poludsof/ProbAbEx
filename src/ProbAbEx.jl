@@ -4,6 +4,7 @@ using LinearAlgebra, Random, Serialization, Statistics
 using StaticBitSets, StatsBase, TimerOutputs
 using MLDatasets, MLUtils, OneHotArrays
 using Lux, NNlib, Optimisers, Reactant, Enzyme
+import ColorTypes, JpegTurbo
 
 const to = TimerOutput()
 
@@ -27,6 +28,7 @@ export AbstractCriterion, ExplanationProblem, AbstractHeuristic, Blind, Abstract
 
 # ---- data
 include("data/mnist.jl")
+include("data/celeba.jl")
 
 # ---- models: conditional distributions p(x | x_S) with condition / sample_all
 export UniformDistribution
