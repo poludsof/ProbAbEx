@@ -1,0 +1,4 @@
+search,image_idx,predicted,label,n_samples,verify_samples,size,sdp_search,sdp_final,valid,final_valid,n_evals,time_seconds,timed_out,mask
+pixels,2,1,1,10000,10000,9,0.8281,0.8303,false,false,7020,639.1,true,187 245 274 319 331 345 443 457 497
+patches,2,1,1,10000,10000,6,0.9507,0.9497,true,true,286,26.8,false,18 19 25 26 30 39
+backward_patches,2,1,1,10000,10000,6,0.9507,0.9475,true,true,7,0.8,false,18 19 25 26 30 39

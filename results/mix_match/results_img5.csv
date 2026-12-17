@@ -1,0 +1,7 @@
+image_idx,predicted,label,score,search,space,size,pixels,sdp_search,sdp_final,valid,final_valid,n_evals,time_seconds,timed_out,backward_run,mask
+5,5,5,vaeac,forward_blind,superpixels,20,320,0.903,0.9041,true,true,21,1.8,false,missing,6 11 15 18 19 21 23 24 26 27 32 33 35 36 40 41 42 45 47 49
+5,5,5,vaeac,forward_lookahead,superpixels,7,112,0.94,0.9307,true,true,330,4.0,false,missing,20 24 26 27 30 31 32
+5,5,5,vaeac,lookahead_backward,superpixels,6,96,0.909,0.9013,true,true,344,4.4,false,true,20 24 26 30 31 32
+5,5,5,uniform,forward_blind,superpixels,39,624,0.916,0.9112,true,true,40,1.1,false,missing,2 3 4 5 6 7 9 10 11 12 13 14 15 17 18 19 21 23 24 25 26 27 29 30 31 32 33 34 35 36 38 40 41 42 43 45 46 47 49
+5,5,5,uniform,forward_lookahead,superpixels,9,144,0.921,0.9263,true,true,415,0.9,false,missing,20 21 23 25 27 28 30 31 32
+5,5,5,uniform,lookahead_backward,superpixels,9,144,0.921,0.9263,true,true,425,0.9,false,true,20 21 23 25 27 28 30 31 32
