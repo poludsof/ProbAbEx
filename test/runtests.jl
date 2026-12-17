@@ -1,7 +1,8 @@
 # CPU-only tests (toy problems, plus the CNN on one MNIST image):  julia --project=. test/runtests.jl
 using Test
 import ProbAbEx as PAE
-using ProbAbEx: ExplanationProblem, ForwardSearch, BackwardSearch, BeamSearch, Blind, Lookahead, search, criterion_value
+using ProbAbEx: ExplanationProblem, ForwardSearch, BackwardSearch, BeamSearch, FloatingSearch, Blind, Lookahead, search,
+                criterion_value
 include(joinpath(@__DIR__, "regression", "common.jl"))
 
 # R = 1 - toy accuracy; every evaluation is logged as (:valid, mask)
@@ -97,6 +98,58 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
             b = search(BeamSearch(heuristic = h, beam_width = 1), p)
             @test (b.mask, b.valid, b.n_evals) == (g.mask, g.valid, g.n_evals)
         end
+    end
+
+    @testset "FloatingSearch" begin
+        superpixels = PAE.grid_superpixels(6, 6, 2, 2)
+        problems = (plain = () -> ExplanationProblem(ToyCriterion(20), 0.1),
+                    superpixels = () -> PAE.on_superpixels(ExplanationProblem(ToyCriterion(36), 0.1), superpixels))
+        for (pn, problem) in pairs(problems), h in (Blind(seed = 1), Lookahead()), period in (1, 3),
+            final_prune in (false, true)
+            p = problem()
+            r = search(FloatingSearch(heuristic = h, period = period, final_prune = final_prune), p)
+            @test r.valid && PAE.isvalid(p, r.mask) && !r.timed_out
+            final_prune && @test is_minimal(p, r.mask)
+            @test search(FloatingSearch(heuristic = h, period = period, time_limit = -1.0), p).timed_out
+        end
+
+        # without a backward phase it is greedy ForwardSearch
+        for n in (20, 30), seed in 1:3, h in (Blind(seed = seed), Lookahead(), Lookahead(floor = 0.05))
+            p = ExplanationProblem(ToyCriterion(n; seed), 0.1)
+            g = search(ForwardSearch(heuristic = h, strategy = :greedy), p)
+            f = search(FloatingSearch(heuristic = h, period = typemax(Int)), p)
+            @test (f.mask, f.valid, f.R, f.n_evals) == (g.mask, g.valid, g.R, g.n_evals)
+        end
+        p = problems.superpixels()
+        for h in (Blind(), Lookahead())
+            g = search(ForwardSearch(heuristic = h, strategy = :greedy), p)
+            f = search(FloatingSearch(heuristic = h, period = typemax(Int)), p)
+            @test (f.mask, f.valid, f.n_evals) == (g.mask, g.valid, g.n_evals)
+        end
+
+        # R from the table of a hand-built criterion: R(mask) = 1 - acc(mask)
+        table(n, R) = ToyCriterion(n, m -> 1 - R(m), Tuple{Symbol,Any}[])
+
+        # feature 1 is a decoy that greedy forward picks first; {2, 3, 4} is valid
+        decoy(m) = let k = count(in(m), (2, 3, 4)), d = 1 in m
+            k == 3 ? 0.0 : (k == 0 ? (d ? 0.5 : 1.0) : k == 1 ? (d ? 0.45 : 0.6) : (d ? 0.25 : 0.3))
+        end
+        p = ExplanationProblem(table(6, decoy), 0.1)
+        g = search(ForwardSearch(heuristic = Lookahead(), strategy = :greedy), p)
+        f = search(FloatingSearch(heuristic = Lookahead(), period = 1), p)
+        @test g.valid && collect(g.mask) == [1, 2, 3, 4]
+        @test f.valid && collect(f.mask) == [2, 3, 4]
+        @test length(f.mask) < length(g.mask)
+
+        # the best-ranked removal of the backward phase is valid: {1, 2, 3} is not, {2, 3} is
+        interfere(m) = Dict(Int[] => 1.0, [1] => 0.5, [2] => 0.6, [3] => 0.6, [1, 2] => 0.45, [1, 3] => 0.45,
+                            [2, 3] => 0.0, [1, 2, 3] => 0.2)[collect(m)]
+        p = ExplanationProblem(table(3, interfere), 0.1)
+        @test !search(ForwardSearch(heuristic = Lookahead(), strategy = :greedy), p).valid
+        f = search(FloatingSearch(heuristic = Lookahead(), period = 1), p)
+        @test f.valid && collect(f.mask) == [2, 3] && f.R == 0.0
+
+        @test_throws ArgumentError search(FloatingSearch(period = 0), problems.plain())
     end
 
     @testset "unknown strategies are rejected" begin
