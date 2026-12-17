@@ -45,7 +45,7 @@ The layers only talk through the contracts in `core/interface.jl`:
 - Masks are `SBitSet{cld(n,64),UInt64}` (`empty_mask`, `full_mask`, `mask_from`).
 
 Folders:
-- `search/`: `ForwardSearch(; heuristic = Blind(), …)` (best-first, ported from the old `forward_search`) and `BackwardSearch()` (depth-first removal down to a subset-minimal mask). Forward then pruning is `search(BackwardSearch(), p; init = fwd.mask)`.
+- `search/`: `ForwardSearch`, `BackwardSearch` and `BeamSearch` all take `heuristic` (any `AbstractHeuristic`), `time_limit`, `verbose` and `init`, and work on any problem, including `on_superpixels`. ForwardSearch `strategy = :bestfirst` (default, ported from the old `forward_search`) or `:greedy`. BackwardSearch `strategy = :greedy` (default: re-rank removals after each one), `:passes` (rank once per pass, repeat until nothing is removed) or `:dfs` (the original depth-first search, used for `results/mix_match_20261204_0036`); its result is subset-minimal. `BeamSearch(beam_width = 1)` equals greedy ForwardSearch. Forward then pruning is `search(BackwardSearch(), p; init = fwd.mask)`.
 - `heuristics/`: `Blind(; seed)` (in `core/`) and `Lookahead(; floor)`, which scores `max(R(child) - floor, 0)`. With `floor = 1 - ϵ` it is the old `ShapleyHeuristic`.
 - `superpixels/`: `grid_superpixels`, `lift`, `SuperpixelCriterion` and `on_superpixels(problem, superpixels)`. The search just sees fewer features.
 - `criteria/sdp.jl`: `AbstractSDP` (`sdp(c, mask)`, R = 1 − SDP), `SampledSDP(model, classifier, xₛ, y, n)`, and `SampledEP` (expected probability).

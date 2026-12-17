@@ -1,7 +1,7 @@
 # CPU-only tests (toy problems, plus the CNN on one MNIST image):  julia --project=. test/runtests.jl
 using Test
 import ProbAbEx as PAE
-using ProbAbEx: ExplanationProblem, ForwardSearch, BackwardSearch, Blind, search, criterion_value
+using ProbAbEx: ExplanationProblem, ForwardSearch, BackwardSearch, BeamSearch, Blind, Lookahead, search, criterion_value
 include(joinpath(@__DIR__, "regression", "common.jl"))
 
 # R = 1 - toy accuracy; every evaluation is logged as (:valid, mask)
@@ -58,6 +58,51 @@ is_minimal(p, m) = PAE.isvalid(p, m) && all(i -> !PAE.isvalid(p, pop(m, i)), m)
             @test r.valid && is_minimal(p, r.mask)
             @test r.n_evals > 0
         end
+    end
+
+    @testset "every search × heuristic × space" begin
+        superpixels = PAE.grid_superpixels(6, 6, 2, 2)   # 9 superpixels over 36 features
+        problems = (plain = () -> ExplanationProblem(ToyCriterion(20), 0.1),
+                    superpixels = () -> PAE.on_superpixels(ExplanationProblem(ToyCriterion(36), 0.1), superpixels))
+        heuristics = (blind = Blind(seed = 1), lookahead = Lookahead(),
+                      lookahead_floor = Lookahead(floor = 0.05))   # the floor creates ties
+        searches = (forward_bestfirst = (h, tl) -> ForwardSearch(heuristic = h, time_limit = tl),
+                    forward_greedy = (h, tl) -> ForwardSearch(heuristic = h, strategy = :greedy, time_limit = tl),
+                    backward_greedy = (h, tl) -> BackwardSearch(heuristic = h, time_limit = tl),
+                    backward_passes = (h, tl) -> BackwardSearch(heuristic = h, strategy = :passes, time_limit = tl),
+                    backward_dfs = (h, tl) -> BackwardSearch(heuristic = h, strategy = :dfs, time_limit = tl),
+                    beam_1 = (h, tl) -> BeamSearch(heuristic = h, beam_width = 1, time_limit = tl),
+                    beam_3 = (h, tl) -> BeamSearch(heuristic = h, beam_width = 3, time_limit = tl),
+                    beam_3_all = (h, tl) -> BeamSearch(heuristic = h, beam_width = 3, first_solution = false,
+                                                       time_limit = tl))
+        for (pn, problem) in pairs(problems), (hn, h) in pairs(heuristics), (sn, s) in pairs(searches)
+            p = problem()
+            r = search(s(h, Inf), p)
+            @test r.valid && PAE.isvalid(p, r.mask) && !r.timed_out
+            startswith(string(sn), "backward") && @test is_minimal(p, r.mask)
+            @test search(s(h, -1.0), p).timed_out
+        end
+    end
+
+    @testset "BeamSearch(beam_width = 1) == greedy ForwardSearch" begin
+        for n in (20, 30), seed in 1:3, h in (Blind(seed = seed), Lookahead(), Lookahead(floor = 0.05))
+            p = ExplanationProblem(ToyCriterion(n; seed), 0.1)
+            g = search(ForwardSearch(heuristic = h, strategy = :greedy), p)
+            b = search(BeamSearch(heuristic = h, beam_width = 1), p)
+            @test (b.mask, b.valid, b.R, b.n_evals) == (g.mask, g.valid, g.R, g.n_evals)
+        end
+        p = PAE.on_superpixels(ExplanationProblem(ToyCriterion(36), 0.1), PAE.grid_superpixels(6, 6, 2, 2))
+        for h in (Blind(), Lookahead())
+            g = search(ForwardSearch(heuristic = h, strategy = :greedy), p)
+            b = search(BeamSearch(heuristic = h, beam_width = 1), p)
+            @test (b.mask, b.valid, b.n_evals) == (g.mask, g.valid, g.n_evals)
+        end
+    end
+
+    @testset "unknown strategies are rejected" begin
+        p = ExplanationProblem(ToyCriterion(10), 0.1)
+        @test_throws ArgumentError search(ForwardSearch(strategy = :nope), p)
+        @test_throws ArgumentError search(BackwardSearch(strategy = :nope), p)
     end
 
     @testset "forward, then backward from the forward result" begin
