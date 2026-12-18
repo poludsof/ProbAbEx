@@ -4,7 +4,8 @@
 #               beam3           BeamSearch(beam_width = 3)
 #               floating1       FloatingSearch(period = 1)
 #   heuristics: blind (Blind(seed = 1)), lookahead (Lookahead(), floor = 0)
-#   spaces:     pixels (ε = 0.1), superpixels (4×4 grid, ε = 0.05)
+#   spaces:     pixels (ε = 0.1), superpixels (4×4 grid, ε = 0.1 and ε = 0.05: every superpixel
+#               search runs once for each ε)
 # Images are training images drawn at random with a fixed seed (image k = the k-th draw);
 # y is the CNN's prediction. During the search every SDP estimate reuses the same samples
 # (fixed seed 1); sdp_final re-estimates the result with VERIFY_SAMPLES fresh samples (seed
@@ -20,7 +21,7 @@
 #   plus PAE_N_SAMPLES / PAE_VERIFY_SAMPLES from setup_mnist_vaeac.jl
 #
 # Output in PAE_RUN_DIR: per image, results_img<k>.{csv,jls} (written after every search),
-# then its figures figures/<search>/<heuristic>/img<k>_<space>.png; for all images found:
+# then its figures figures/<search>/<heuristic>/img<k>_<space>_eps<ε>.png; for all images found:
 # results.csv and summary.{csv,md}.
 using Dates, Random, Serialization, Statistics
 
@@ -32,10 +33,11 @@ const CSV_HEADER = "image,image_idx,predicted,search,strategy,heuristic,floor,sp
 """
     write_summary(run_dir)
 
-Merges `results_img*.csv` into `results.csv` and writes `summary.csv` / `summary.md`: for
-each search × heuristic × space (and ε), over the images, mean ± std of the mask size in
-pixels (all runs, and final-valid runs only), of the time and of the evaluations, and the %
-of runs that were valid in the search, final-valid, and timed out.
+Merges `results_img*.csv` into `results.csv` and writes `summary.csv` (one row per space,
+ε, search and heuristic) and `summary.md` (one table per space and ε): over the images,
+mean ± std of the mask size in pixels (all runs, and final-valid runs only), of the time
+and of the evaluations, and the % of runs that were valid in the search, final-valid, and
+timed out.
 """
 function write_summary(run_dir)
     files = sort(filter(f -> occursin(r"^results_img\d+\.csv$", f), readdir(run_dir)), by = f -> parse(Int, match(r"\d+", f).match))
@@ -57,9 +59,12 @@ function write_summary(run_dir)
         open(joinpath(run_dir, "summary.md"), "w") do fm
             println(fm, "Mean ± std over images. Mask size in pixels: *all* = every run (including invalid and ",
                     "timed-out masks), *final-valid* = runs whose fresh 10,000-sample SDP is ≥ 1 − ε.\n")
-            println(fm, "| space | ε | search | heuristic | images | size all [px] | size final-valid [px] | time [s] | evals | % valid | % final-valid | % timed out |")
-            println(fm, "|---|---|---|---|---|---|---|---|---|---|---|---|")
             for g in groups
+                if g == first(groups) || g[1:2] != groups[findfirst(==(g), groups) - 1][1:2]   # new table per space and ε
+                    println(fm, "\n## $(g[1]), ε = $(g[2])\n")
+                    println(fm, "| search | heuristic | images | size all [px] | size final-valid [px] | time [s] | evals | % valid | % final-valid | % timed out |")
+                    println(fm, "|---|---|---|---|---|---|---|---|---|---|")
+                end
                 rs = filter(r -> key(r) == g, rows)
                 px, fv = num(rs, "pixels"), flag(rs, "final_valid")
                 t, ev = num(rs, "time_seconds"), num(rs, "n_evals")
@@ -67,7 +72,7 @@ function write_summary(run_dir)
                 sd(x) = length(x) > 1 ? std(x) : ""
                 println(fc, join((g..., length(rs), mean(px), sd(px), isempty(px[fv]) ? "" : mean(px[fv]), sd(px[fv]),
                                   mean(t), sd(t), mean(ev), 100mean(v), 100mean(fv), 100mean(to)), ","))
-                println(fm, "| ", join((g..., length(rs), ms(px), ms(px[fv]), ms(t), round(Int, mean(ev)),
+                println(fm, "| ", join((g[3:4]..., length(rs), ms(px), ms(px[fv]), ms(t), round(Int, mean(ev)),
                                         pct(v), pct(fv), pct(to)), " | "), " |")
             end
         end
@@ -93,9 +98,11 @@ const BLIND_SEED = 1
 # image k of the experiment = SELECTION[k]-th training image
 const SELECTION = randperm(MersenneTwister(IMAGE_SEED), size(X_train, 2))[1:100]
 
-const SPACES = let all = (pixels = (nothing, 0.1), superpixels = (PAE.grid_superpixels(28, 28, 4, 4), 0.05))
-    names = Tuple(Symbol.(split(get(ENV, "PAE_SPACES", "pixels,superpixels"), ',')))
-    NamedTuple{names}(map(n -> all[n], names))
+# (space, superpixels, ε) for every run; PAE_SPACES selects the spaces
+const RUNS = let sp4 = PAE.grid_superpixels(28, 28, 4, 4)
+    all = [(:pixels, nothing, 0.1), (:superpixels, sp4, 0.1), (:superpixels, sp4, 0.05)]
+    names = Symbol.(split(get(ENV, "PAE_SPACES", "pixels,superpixels"), ','))
+    filter(r -> r[1] in names, all)
 end
 const HEURISTICS = (blind = Blind(seed = BLIND_SEED), lookahead = Lookahead())
 const SEARCHES = (forward_bestfirst = h -> ForwardSearch(heuristic = h, strategy = :bestfirst, time_limit = TIME_LIMIT),
@@ -120,7 +127,7 @@ function run_image(k)
     jls = joinpath(RUN_DIR, "results_img$k.jls")
     open(f -> println(f, CSV_HEADER), csv, "w")
     records = []
-    for (space, (sp, ε)) in pairs(SPACES)
+    for (space, sp, ε) in RUNS
         problem = ExplanationProblem(vaeac_criterion(x, y), ε)
         verify = vaeac_verify(x, y)
         if sp !== nothing
@@ -153,7 +160,7 @@ function run_image(k)
         try_plot_search_result(joinpath(RUN_DIR, "figures", string(rec.search), string(rec.heuristic)),
                                "$(rec.search), $(rec.heuristic), $(rec.space), ε = $(rec.ε)", rec.idx,
                                X_train[:, rec.idx], rec.y, rec.result; rec.superpixels, vaeac = vaeac_cpu,
-                               classifier = cls_cpu, filename = "img$(rec.k)_$(rec.space).png")
+                               classifier = cls_cpu, filename = "img$(rec.k)_$(rec.space)_eps$(rec.ε).png")
     end
 end
 
